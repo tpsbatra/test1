@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shipment Summary</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    color: #1b1b1b;
+    background: #f6f7f9;
+  }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  h2 { font-size: 1.1rem; margin: 0 0 8px; }
+  p.lead { margin: 0 0 20px; color: #4a4a4a; }
+  section {
+    background: #ffffff;
+    border: 1px solid #e2e4e8;
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  pre {
+    margin: 0;
+    padding: 12px;
+    background: #f2f3f5;
+    border-radius: 8px;
+    overflow-x: auto;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.45;
+    white-space: pre;
+    max-height: 420px;
+    overflow-y: auto;
+  }
+  pre.output { white-space: pre-wrap; max-height: none; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+  button {
+    flex: 1 1 200px;
+    min-height: 48px;
+    padding: 12px 16px;
+    font-size: 1rem;
+    font-weight: 600;
+    color: #ffffff;
+    background: #1d6fe0;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  button.secondary { background: #3c4350; }
+  button:disabled { background: #b9bec6; cursor: not-allowed; }
+  #status {
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: #eef3fb;
+    border: 1px solid #cddcf3;
+    margin-bottom: 16px;
+  }
+  #status.error { background: #fdeceb; border-color: #f3bdb8; color: #8a1c13; }
+  #status.ready { background: #ecf7ee; border-color: #bfe3c6; color: #1c5c2a; }
+  footer { color: #6a6a6a; font-size: 14px; text-align: center; padding: 8px 0 24px; }
+  @media (max-width: 520px) {
+    body { padding: 12px; }
+    button { flex: 1 1 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Shipment Summary</h1>
+  <p class="lead">This page runs real Python in your browser. Nothing is installed, and nothing is sent anywhere.</p>
+
+  <div id="status">Starting Python. Please wait a moment.</div>
+
+  <div class="buttons">
+    <button id="runButton" disabled>Run the summary</button>
+    <button id="downloadButton" class="secondary" disabled>Download summary.txt</button>
+  </div>
+
+  <section>
+    <h2>What the program printed</h2>
+    <pre class="output" id="output">Press "Run the summary" to see the result here.</pre>
+  </section>
+
+  <section>
+    <h2>What you should see</h2>
+    <pre class="output" id="expected">Shipped revenue by warehouse:
+Chennai: Rs 1800
+Madurai: Rs 0
+Pune: Rs 4085
+Orders cancelled: 1
+Warehouse with most pending orders: Chennai (2)
+Total shipped revenue: Rs 5885</pre>
+  </section>
+
+  <section>
+    <h2>The order data (orders.csv)</h2>
+    <pre id="csvView">Loading...</pre>
+  </section>
+
+  <section>
+    <h2>The Python code (shipment_summary.py)</h2>
+    <pre id="codeView">Loading...</pre>
+  </section>
+
+  <footer>Python runs here through Pyodide.</footer>
+</main>
+
+<script>
+  // Keep hold of the things we load, so the buttons can use them later.
+  var pyodide = null;
+  var pythonCode = "";
+  var csvText = "";
+
+  var statusBox = document.getElementById("status");
+  var outputBox = document.getElementById("output");
+  var codeView = document.getElementById("codeView");
+  var csvView = document.getElementById("csvView");
+  var runButton = document.getElementById("runButton");
+  var downloadButton = document.getElementById("downloadButton");
+
+  // Show a short message at the top of the page.
+  function setStatus(message, kind) {
+    statusBox.textContent = message;
+    statusBox.className = kind || "";
+  }
+
+  // Read one file that sits in the same folder as this page.
+  function fetchFile(name) {
+    return fetch(name, { cache: "no-store" }).then(function (response) {
+      if (!response.ok) {
+        throw new Error("Could not find " + name + " (the server said " + response.status + ").");
+      }
+      return response.text();
+    });
+  }
+
+  // Start Python and load the two files when the page opens.
+  function start() {
+    if (typeof loadPyodide !== "function") {
+      setStatus("Python could not load. Please check your internet connection and refresh the page.", "error");
+      return;
+    }
+
+    setStatus("Starting Python. Please wait a moment.", "");
+
+    loadPyodide()
+      .then(function (instance) {
+        pyodide = instance;
+        return Promise.all([fetchFile("shipment_summary.py"), fetchFile("orders.csv")]);
+      })
+      .then(function (files) {
+        pythonCode = files[0];
+        csvText = files[1];
+        codeView.textContent = pythonCode;
+        csvView.textContent = csvText;
+        runButton.disabled = false;
+        setStatus("Ready. Press “Run the summary”.", "ready");
+      })
+      .catch(function (error) {
+        codeView.textContent = "Not loaded.";
+        csvView.textContent = "Not loaded.";
+        setStatus(
+          "Something went wrong: " + error.message +
+          " Make sure index.html, shipment_summary.py and orders.csv are in the same folder, " +
+          "and open the page through a web address rather than straight off your hard disk.",
+          "error"
+        );
+      });
+  }
+
+  // Run the Python code and collect everything it prints.
+  function runSummary() {
+    if (!pyodide) {
+      setStatus("Python is not ready yet. Please wait a moment and try again.", "error");
+      return;
+    }
+
+    runButton.disabled = true;
+    downloadButton.disabled = true;
+    outputBox.textContent = "Running...";
+    setStatus("Running the program.", "");
+
+    var printed = [];
+    pyodide.setStdout({ batched: function (line) { printed.push(line); } });
+    pyodide.setStderr({ batched: function (line) { printed.push(line); } });
+
+    // Put both files inside Python's own file system, so the code can open them by name.
+    try {
+      pyodide.FS.writeFile("orders.csv", csvText);
+      pyodide.FS.writeFile("shipment_summary.py", pythonCode);
+    } catch (error) {
+      runButton.disabled = false;
+      setStatus("The data file could not be prepared: " + error.message, "error");
+      return;
+    }
+
+    // Run the file exactly as Python would run it from a command line.
+    pyodide
+      .runPythonAsync("import runpy\nrunpy.run_path('shipment_summary.py', run_name='__main__')\n")
+      .then(function () {
+        outputBox.textContent = printed.join("\n");
+        runButton.disabled = false;
+        downloadButton.disabled = false;
+        setStatus("Done. You can now download summary.txt.", "ready");
+      })
+      .catch(function (error) {
+        outputBox.textContent = printed.join("\n") + "\n\n" + error.message;
+        runButton.disabled = false;
+        setStatus("The Python code stopped with an error. The details are in the output box.", "error");
+      })
+      .finally(function () {
+        pyodide.setStdout();
+        pyodide.setStderr();
+      });
+  }
+
+  // Save the summary.txt file that the Python code wrote.
+  function downloadSummary() {
+    try {
+      var text = pyodide.FS.readFile("summary.txt", { encoding: "utf8" });
+      var link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+      link.download = "summary.txt";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(link.href);
+    } catch (error) {
+      setStatus("summary.txt was not found. Please press “Run the summary” first.", "error");
+    }
+  }
+
+  runButton.addEventListener("click", runSummary);
+  downloadButton.addEventListener("click", downloadSummary);
+</script>
+
+<script
+  src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"
+  onload="start()"
+  onerror="setStatus('Python could not load from the internet. Please check your connection and refresh the page.', 'error')">
+</script>
+</body>
+</html>
